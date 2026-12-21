@@ -1,0 +1,6 @@
+{
+  "name": "FolioDesk",
+  "description": "Offline mobile document reader, rich editor, and file manager for Word, Excel, PowerPoint, PDF, TXT, EPUB, CSV, and Markdown with dark mode and bilingual TR/EN support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

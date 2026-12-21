@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="documents/" />
+        <exclude domain="database" path="foliodesk_local.db" />
+        <exclude domain="database" path="foliodesk_local.db-wal" />
+        <exclude domain="database" path="foliodesk_local.db-shm" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="documents/" />
+        <exclude domain="database" path="foliodesk_local.db" />
+        <exclude domain="database" path="foliodesk_local.db-wal" />
+        <exclude domain="database" path="foliodesk_local.db-shm" />
+    </device-transfer>
+</data-extraction-rules>
