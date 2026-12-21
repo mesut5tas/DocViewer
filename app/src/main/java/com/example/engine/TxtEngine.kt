@@ -7,12 +7,18 @@ import java.nio.charset.CodingErrorAction
 
 object TxtEngine {
 
+    const val MAX_TEXT_FILE_BYTES: Long = 10L * 1024L * 1024L // 10 MB safety guard
+    const val ERROR_FILE_TOO_LARGE: String = "FILE_TOO_LARGE"
+
     /**
      * Reads text file detecting UTF-8 BOM, valid UTF-8, or Turkish Windows-1254/ISO-8859-9 fallback.
      * Returns Pair(content, encodingLabel).
      */
     fun readWithEncoding(file: File): Pair<String, String> {
         if (!file.exists()) return "" to "UTF-8"
+        if (file.length() > MAX_TEXT_FILE_BYTES) {
+            throw IllegalStateException(ERROR_FILE_TOO_LARGE)
+        }
         val bytes = file.readBytes()
         if (bytes.isEmpty()) return "" to "UTF-8"
 
@@ -41,6 +47,8 @@ object TxtEngine {
 
     fun write(file: File, content: String) {
         file.parentFile?.mkdirs()
-        file.writeText(content, Charsets.UTF_8)
+        val tmpFile = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
+        tmpFile.writeText(content, Charsets.UTF_8)
+        XmlUtils.commitTempFile(tmpFile, file)
     }
 }

@@ -40,9 +40,10 @@ object PptxEngine {
                 }
                 val slideRegex = Regex("^ppt/slides/slide\\d+\\.xml$")
                 val notesRegex = Regex("^ppt/notesSlides/notesSlide\\d+\\.xml$")
+                val slideRelRegex = Regex("^ppt/slides/_rels/slide\\d+\\.xml\\.rels$")
                 val entries = runCatching {
                     XmlUtils.readZipEntries(file) { name ->
-                        slideRegex.matches(name) || notesRegex.matches(name)
+                        slideRegex.matches(name) || notesRegex.matches(name) || slideRelRegex.matches(name)
                     }
                 }.getOrElse { err ->
                     return EngineReadResult.Failed(err.message ?: "Failed to read PPTX slides.")
@@ -98,8 +99,26 @@ object PptxEngine {
                 String.format("%06X", it.bgHex and 0xFFFFFF) == bgSrgb
             } ?: SlideTheme.CLASSIC
 
-            val notesPath = "ppt/notesSlides/notesSlide${idx + 1}.xml"
-            val notesText = entries[notesPath]?.let { nBytes ->
+            val slideFileName = path.substringAfterLast('/')
+            val relPath = "ppt/slides/_rels/$slideFileName.rels"
+            val resolvedNotesPath = entries[relPath]?.let { relBytes ->
+                runCatching {
+                    val relDom = XmlUtils.parseXml(relBytes)
+                    relDom.documentElement.localChildren("Relationship")
+                        .firstOrNull { (it.attrLocal("Type") ?: "").endsWith("/notesSlide") }
+                        ?.attrLocal("Target")
+                        ?.let { target ->
+                            val clean = target.replace('\\', '/')
+                            when {
+                                clean.startsWith("../") -> "ppt/${clean.removePrefix("../")}"
+                                clean.startsWith("/ppt/") -> clean.trimStart('/')
+                                clean.startsWith("ppt/") -> clean
+                                else -> "ppt/notesSlides/${clean.substringAfterLast('/')}"
+                            }
+                        }
+                }.getOrNull()
+            }
+            val notesText = (resolvedNotesPath?.let { entries[it] })?.let { nBytes ->
                 val nDom = XmlUtils.parseXml(nBytes)
                 nDom.documentElement.descendantsByLocalName("p")
                     .map { p -> p.descendantsByLocalName("t").joinToString("") { it.textContent ?: "" }.trim() }
@@ -122,7 +141,7 @@ object PptxEngine {
         }
     }
 
-    fun write(file: File, presentation: PptxPresentation) {
+    fun write(file: File, presentation: PptxPresentation, langTag: String = "tr-TR") {
         val slides = presentation.slides.ifEmpty { listOf(PptxSlide(title = "Slide 1")) }
 
         if (file.exists() && XmlUtils.detectSignature(file) == FileSignature.ZipOoxml) {
@@ -158,7 +177,7 @@ object PptxEngine {
 
             slides.forEachIndexed { idx, slide ->
                 val num = idx + 1
-                replacements["ppt/slides/slide$num.xml"] = buildSlideXml(slide).toByteArray(Charsets.UTF_8)
+                replacements["ppt/slides/slide$num.xml"] = buildSlideXml(slide, langTag).toByteArray(Charsets.UTF_8)
                 replacements["ppt/notesSlides/notesSlide$num.xml"] = buildNotesXml(slide.notes).toByteArray(Charsets.UTF_8)
                 val relPath = "ppt/slides/_rels/slide$num.xml.rels"
                 if (relPath !in existingNames) {
@@ -183,14 +202,14 @@ object PptxEngine {
 
         slides.forEachIndexed { idx, slide ->
             val num = idx + 1
-            entries["ppt/slides/slide$num.xml"] = buildSlideXml(slide).toByteArray(Charsets.UTF_8)
+            entries["ppt/slides/slide$num.xml"] = buildSlideXml(slide, langTag).toByteArray(Charsets.UTF_8)
             entries["ppt/slides/_rels/slide$num.xml.rels"] = slideRelsXml(num).toByteArray(Charsets.UTF_8)
             entries["ppt/notesSlides/notesSlide$num.xml"] = buildNotesXml(slide.notes).toByteArray(Charsets.UTF_8)
         }
         XmlUtils.writeZipAtomic(file, entries)
     }
 
-    private fun buildSlideXml(slide: PptxSlide): String {
+    private fun buildSlideXml(slide: PptxSlide, langTag: String = "tr-TR"): String {
         val bgHex = String.format("%06X", slide.theme.bgHex and 0xFFFFFF)
         val titleHex = String.format("%06X", slide.theme.titleHex and 0xFFFFFF)
         val bodyHex = String.format("%06X", slide.theme.bodyHex and 0xFFFFFF)
@@ -201,12 +220,12 @@ object PptxEngine {
             append("""<p:bg><p:bgPr><a:solidFill><a:srgbClr val="$bgHex"/></a:solidFill></p:bgPr></p:bg>""")
             append("<p:spTree>")
             append("""<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:bodyPr/><a:lstStyle/>""")
-            append("""<a:p><a:r><a:rPr lang="en-US" sz="3200" b="1"><a:solidFill><a:srgbClr val="$titleHex"/></a:solidFill></a:rPr><a:t>${XmlUtils.escapeXml(slide.title)}</a:t></a:r></a:p>""")
+            append("""<a:p><a:r><a:rPr lang="$langTag" sz="3200" b="1"><a:solidFill><a:srgbClr val="$titleHex"/></a:solidFill></a:rPr><a:t>${XmlUtils.escapeXml(slide.title)}</a:t></a:r></a:p>""")
             append("</p:txBody></p:sp>")
             append("""<p:sp><p:nvSpPr><p:cNvPr id="3" name="Content"/><p:cNvSpPr/><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:txBody><a:bodyPr/><a:lstStyle/>""")
             val lines = if (slide.bullets.isEmpty()) listOf("") else slide.bullets
             for (line in lines) {
-                append("""<a:p><a:r><a:rPr lang="en-US" sz="1800"><a:solidFill><a:srgbClr val="$bodyHex"/></a:solidFill></a:rPr><a:t>${XmlUtils.escapeXml(line)}</a:t></a:r></a:p>""")
+                append("""<a:p><a:r><a:rPr lang="$langTag" sz="1800"><a:solidFill><a:srgbClr val="$bodyHex"/></a:solidFill></a:rPr><a:t>${XmlUtils.escapeXml(line)}</a:t></a:r></a:p>""")
             }
             append("</p:txBody></p:sp>")
             append("</p:spTree></p:cSld></p:sld>")

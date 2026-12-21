@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">METNA</string>
-    <string name="share_chooser_title">Share via METNA</string>
+    <string name="app_name">Metna</string>
+    <string name="share_chooser_title">Share via Metna</string>
     <string name="export_success">Document exported</string>
     <string name="saved_success">Changes saved</string>
 </resources>

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Brush
@@ -46,6 +48,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -79,8 +82,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.example.data.model.NormalizedPoint
 import com.example.data.model.PdfAnnotationModel
 import com.example.data.model.PdfTool
@@ -136,9 +141,11 @@ fun PdfEditorScreen(
     var strokeWidth by remember { mutableFloatStateOf(4f) }
 
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var renderedWidthPx by remember { mutableIntStateOf(0) }
     var isRendering by remember { mutableStateOf(true) }
     var canvasSize by remember { mutableStateOf(IntSize(1, 1)) }
     val draftPoints = remember { mutableStateListOf<NormalizedPoint>() }
+    val redoAnnotations = remember { mutableStateListOf<PdfAnnotationModel>() }
 
     var pendingNotePoint by remember { mutableStateOf<NormalizedPoint?>(null) }
     var viewingNote by remember { mutableStateOf<PdfAnnotationModel?>(null) }
@@ -168,12 +175,23 @@ fun PdfEditorScreen(
         isRendering = true
         scale = 1f
         offset = Offset.Zero
+        redoAnnotations.clear()
         val rendered = PdfEngine.renderPage(file, currentPage, targetWidthPx = 1200)
-        // Never synchronously recycle the previous bitmap while Compose may still draw it;
-        // dropping the reference lets ART reclaim it safely after the next frame commits.
         bitmap = rendered
+        renderedWidthPx = if (rendered != null) 1200 else 0
         isRendering = false
         onPageChanged(currentPage, pageCount)
+    }
+
+    val needsHighRes = scale > 1.5f
+    LaunchedEffect(needsHighRes, currentPage, file.absolutePath) {
+        if (needsHighRes && renderedWidthPx < 2000 && !isRendering) {
+            val sharp = PdfEngine.renderPage(file, currentPage, targetWidthPx = 2000)
+            if (sharp != null) {
+                bitmap = sharp
+                renderedWidthPx = 2000
+            }
+        }
     }
 
     DisposableEffect(Unit) {
@@ -245,14 +263,32 @@ fun PdfEditorScreen(
                 }
                 IconButton(
                     enabled = pageAnnotations.isNotEmpty(),
-                    onClick = { pageAnnotations.lastOrNull()?.let { onDeleteAnnotation(it.id) } },
+                    onClick = {
+                        pageAnnotations.lastOrNull()?.let { removed ->
+                            redoAnnotations.add(removed)
+                            onDeleteAnnotation(removed.id)
+                        }
+                    },
                     modifier = Modifier.testTag("pdf_undo_button")
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = s.undo)
                 }
                 IconButton(
+                    enabled = redoAnnotations.isNotEmpty(),
+                    onClick = {
+                        val restored = redoAnnotations.removeLastOrNull() ?: return@IconButton
+                        onAddAnnotation(restored.copy(id = 0))
+                    },
+                    modifier = Modifier.testTag("pdf_redo_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = s.redo)
+                }
+                IconButton(
                     enabled = pageAnnotations.isNotEmpty(),
-                    onClick = { onClearPage(currentPage) }
+                    onClick = {
+                        redoAnnotations.clear()
+                        onClearPage(currentPage)
+                    }
                 ) {
                     Icon(Icons.Rounded.DeleteSweep, contentDescription = s.pdfClearPage)
                 }
@@ -272,30 +308,38 @@ fun PdfEditorScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     InkColors.forEach { argb ->
                         val selected = argb == activeColor
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .minimumInteractiveComponentSize()
                                 .clip(CircleShape)
-                                .background(Color(argb))
-                                .border(
-                                    width = if (selected) 3.dp else 1.dp,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else tokens.readerDivider,
-                                    shape = CircleShape
-                                )
-                                .clickable { activeColor = argb }
-                        )
+                                .clickable { activeColor = argb },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(argb))
+                                    .border(
+                                        width = if (selected) 3.dp else 1.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else tokens.readerDivider,
+                                        shape = CircleShape
+                                    )
+                            )
+                        }
                     }
                     Slider(
                         value = strokeWidth,
                         onValueChange = { strokeWidth = it },
                         valueRange = 2f..14f,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.width(120.dp)
                     )
                 }
             }
@@ -395,6 +439,7 @@ fun PdfEditorScreen(
                                     onDragEnd = {
                                         if (draftPoints.size >= 2) {
                                             val effWidth = if (activeTool == PdfTool.HIGHLIGHTER) strokeWidth * 3.5f else strokeWidth
+                                            redoAnnotations.clear()
                                             onAddAnnotation(
                                                 PdfAnnotationModel(
                                                     documentId = documentId,
@@ -420,10 +465,11 @@ fun PdfEditorScreen(
                         contentScale = ContentScale.FillBounds,
                         modifier = Modifier.fillMaxSize()
                     )
+                    val invertDarkInk = tokens.mode.isDark && invertInDark
                     // Annotation Overlay Canvas
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         for (ann in pageAnnotations) {
-                            drawPdfAnnotation(ann, size)
+                            drawPdfAnnotation(ann, size, invertDarkInk)
                         }
                         if (draftPoints.size >= 2) {
                             val effWidth = if (activeTool == PdfTool.HIGHLIGHTER) strokeWidth * 3.5f else strokeWidth
@@ -436,32 +482,42 @@ fun PdfEditorScreen(
                                     strokeWidth = effWidth,
                                     points = draftPoints.toList()
                                 ),
-                                size
+                                size,
+                                invertDarkInk
                             )
                         }
                     }
-                    // Render sticky note pins as tappable icons for clarity
+                    // Render sticky note pins as tappable icons with 48dp minimum touch targets
+                    val notePinBg = MaterialTheme.colorScheme.tertiary
+                    val notePinFg = MaterialTheme.colorScheme.onTertiary
                     pageAnnotations.filter { it.tool == PdfTool.NOTE }.forEach { note ->
                         val p = note.points.firstOrNull() ?: return@forEach
                         val density = androidx.compose.ui.platform.LocalDensity.current
-                        val xDp = with(density) { (p.x * canvasSize.width).toDp() }
-                        val yDp = with(density) { (p.y * canvasSize.height).toDp() }
+                        val halfTargetPx = with(density) { 24.dp.toPx() }
+                        val xPx = (p.x * canvasSize.width - halfTargetPx).coerceAtLeast(0f).roundToInt()
+                        val yPx = (p.y * canvasSize.height - halfTargetPx).coerceAtLeast(0f).roundToInt()
                         Box(
                             modifier = Modifier
-                                .padding(start = (xDp - 14.dp).coerceAtLeast(0.dp), top = (yDp - 14.dp).coerceAtLeast(0.dp))
-                                .size(28.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFFF59E0B))
-                                .border(1.5.dp, Color.White, RoundedCornerShape(8.dp))
+                                .offset { IntOffset(xPx, yPx) }
+                                .minimumInteractiveComponentSize()
                                 .clickable { viewingNote = note },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.StickyNote2,
-                                contentDescription = note.noteText,
-                                tint = Color(0xFF1F1606),
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(notePinBg)
+                                    .border(1.5.dp, Color.White, RoundedCornerShape(8.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.StickyNote2,
+                                    contentDescription = note.noteText,
+                                    tint = notePinFg,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -569,13 +625,26 @@ fun PdfEditorScreen(
     }
 }
 
+private fun isVeryDarkInk(argb: Long): Boolean {
+    val r = ((argb shr 16) and 0xFF) / 255f
+    val g = ((argb shr 8) and 0xFF) / 255f
+    val b = (argb and 0xFF) / 255f
+    val lum = 0.2126f * r + 0.7152f * g + 0.0722f * b
+    return lum < 0.14f
+}
+
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPdfAnnotation(
     ann: PdfAnnotationModel,
-    canvasSize: Size
+    canvasSize: Size,
+    invertDarkInk: Boolean = false
 ) {
     val pts = ann.points
     if (pts.isEmpty()) return
-    val baseColor = Color(ann.colorArgb)
+    val baseColor = if (invertDarkInk && isVeryDarkInk(ann.colorArgb)) {
+        Color(0xFFE5E7EB)
+    } else {
+        Color(ann.colorArgb)
+    }
     val scaleFactor = canvasSize.width / 400f
     when (ann.tool) {
         PdfTool.PEN, PdfTool.HIGHLIGHTER -> {

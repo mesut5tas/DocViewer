@@ -42,6 +42,7 @@ object XlsxEngine {
                 val entries = runCatching {
                     XmlUtils.readZipEntries(file) { name ->
                         name == "xl/sharedStrings.xml" ||
+                            name == "xl/styles.xml" ||
                             name == "xl/_rels/workbook.xml.rels" ||
                             name == "xl/workbook.xml" ||
                             (name.startsWith("xl/worksheets/") && name.endsWith(".xml"))
@@ -89,6 +90,8 @@ object XlsxEngine {
             }
         } ?: emptyMap()
 
+        val boldStyleIndices = parseBoldStyleIndices(entries["xl/styles.xml"])
+
         val sheets = mutableListOf<XlsxSheet>()
         val wbBytes = entries["xl/workbook.xml"]
         if (wbBytes != null) {
@@ -102,7 +105,7 @@ object XlsxEngine {
                 else if (rawTarget.startsWith("xl/")) rawTarget
                 else "xl/${rawTarget.trimStart('/')}"
                 val sheetBytes = entries[path] ?: entries["xl/worksheets/sheet${idx + 1}.xml"]
-                val parsed = if (sheetBytes != null) parseSheet(name, sheetBytes, sharedStrings)
+                val parsed = if (sheetBytes != null) parseSheet(name, sheetBytes, sharedStrings, boldStyleIndices)
                 else XlsxSheet(name = name, rowCount = 20, colCount = 8)
                 sheets.add(parsed)
             }
@@ -110,7 +113,7 @@ object XlsxEngine {
         if (sheets.isEmpty()) {
             val fallback = entries.keys.filter { it.startsWith("xl/worksheets/sheet") && it.endsWith(".xml") }.sorted()
             fallback.forEachIndexed { idx, path ->
-                sheets.add(parseSheet("Sheet${idx + 1}", entries.getValue(path), sharedStrings))
+                sheets.add(parseSheet("Sheet${idx + 1}", entries.getValue(path), sharedStrings, boldStyleIndices))
             }
         }
         if (sheets.isEmpty()) {
@@ -119,7 +122,29 @@ object XlsxEngine {
         return XlsxWorkbook(sheets)
     }
 
-    private fun parseSheet(name: String, bytes: ByteArray, sharedStrings: List<String>): XlsxSheet {
+    private fun parseBoldStyleIndices(stylesBytes: ByteArray?): Set<Int> {
+        if (stylesBytes == null) return setOf(1)
+        return runCatching {
+            val dom = XmlUtils.parseXml(stylesBytes)
+            val boldFonts = mutableSetOf<Int>()
+            dom.documentElement.firstLocalChild("fonts")?.localChildren("font")?.forEachIndexed { idx, fontEl ->
+                if (fontEl.firstLocalChild("b") != null) boldFonts.add(idx)
+            }
+            val boldXfs = mutableSetOf<Int>()
+            dom.documentElement.firstLocalChild("cellXfs")?.localChildren("xf")?.forEachIndexed { idx, xfEl ->
+                val fontId = xfEl.attrLocal("fontId")?.toIntOrNull() ?: 0
+                if (fontId in boldFonts) boldXfs.add(idx)
+            }
+            boldXfs
+        }.getOrDefault(emptySet())
+    }
+
+    private fun parseSheet(
+        name: String,
+        bytes: ByteArray,
+        sharedStrings: List<String>,
+        boldStyleIndices: Set<Int>
+    ): XlsxSheet {
         val dom = XmlUtils.parseXml(bytes)
         val sheetData = dom.documentElement.firstLocalChild("sheetData")
             ?: return XlsxSheet(name = name, rowCount = 20, colCount = 8)
@@ -153,10 +178,10 @@ object XlsxEngine {
                     else -> valueEl?.textContent.orEmpty()
                 }
 
-                if (rawText.isNotEmpty() || styleIdx > 0) {
+                if (rawText.isNotEmpty() || styleIdx in boldStyleIndices) {
                     cells[coords] = XlsxCell(
                         raw = rawText,
-                        bold = styleIdx == 1
+                        bold = styleIdx in boldStyleIndices
                     )
                 }
                 if (coords.first > maxRow) maxRow = coords.first

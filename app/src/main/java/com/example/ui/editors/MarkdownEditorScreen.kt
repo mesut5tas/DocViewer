@@ -34,8 +34,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,10 +46,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +72,15 @@ fun MarkdownEditorScreen(
     val s = LocalAppStrings.current
     val tokens = LocalFolioTokens.current
     var mode by remember { mutableIntStateOf(1) } // 0=Edit, 1=Preview, 2=Split
+    var editorValue by remember { mutableStateOf(TextFieldValue(markdown, TextRange(markdown.length))) }
+
+    // Keep editorValue synced if parent changes markdown externally (undo/redo/checklist toggle)
+    LaunchedEffect(markdown) {
+        if (editorValue.text != markdown) {
+            val safeCursor = editorValue.selection.end.coerceIn(0, markdown.length)
+            editorValue = TextFieldValue(markdown, TextRange(safeCursor))
+        }
+    }
 
     val blocks = remember(markdown) { MarkdownEngine.parse(markdown) }
 
@@ -126,7 +139,15 @@ fun MarkdownEditorScreen(
                     "Table" to "\n| A | B |\n| --- | --- |\n| 1 | 2 |\n"
                 )
                 snippets.forEach { (label, snippet) ->
-                    TextButton(onClick = { onChange(markdown + snippet) }) {
+                    TextButton(onClick = {
+                        val cur = editorValue
+                        val start = cur.selection.min.coerceIn(0, cur.text.length)
+                        val end = cur.selection.max.coerceIn(0, cur.text.length)
+                        val updated = cur.text.replaceRange(start, end, snippet)
+                        val nextCursor = (start + snippet.length).coerceIn(0, updated.length)
+                        editorValue = TextFieldValue(updated, TextRange(nextCursor))
+                        onChange(updated)
+                    }) {
                         Text(label, fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -136,8 +157,11 @@ fun MarkdownEditorScreen(
 
         when (mode) {
             0 -> MarkdownRawEditor(
-                text = markdown,
-                onChange = onChange,
+                value = editorValue,
+                onValueChange = { next ->
+                    editorValue = next
+                    if (next.text != markdown) onChange(next.text)
+                },
                 modifier = Modifier.weight(1f).fillMaxWidth()
             )
             1 -> MarkdownPreview(
@@ -150,8 +174,11 @@ fun MarkdownEditorScreen(
             )
             else -> Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 MarkdownRawEditor(
-                    text = markdown,
-                    onChange = onChange,
+                    value = editorValue,
+                    onValueChange = { next ->
+                        editorValue = next
+                        if (next.text != markdown) onChange(next.text)
+                    },
                     modifier = Modifier.weight(0.45f).fillMaxWidth()
                 )
                 HorizontalDivider(color = tokens.readerDivider, thickness = 2.dp)
@@ -170,8 +197,8 @@ fun MarkdownEditorScreen(
 
 @Composable
 private fun MarkdownRawEditor(
-    text: String,
-    onChange: (String) -> Unit,
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalFolioTokens.current
@@ -181,8 +208,8 @@ private fun MarkdownRawEditor(
             .padding(16.dp)
     ) {
         BasicTextField(
-            value = text,
-            onValueChange = onChange,
+            value = value,
+            onValueChange = onValueChange,
             textStyle = TextStyle(
                 fontFamily = JetBrainsMono,
                 fontSize = 14.sp,
@@ -268,7 +295,7 @@ private fun MarkdownPreview(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = block.text,
+                        text = styledInline(block.text, MaterialTheme.colorScheme.primary, tokens.codeBackground),
                         fontSize = fontSizeSp.sp,
                         textDecoration = if (block.checked) TextDecoration.LineThrough else TextDecoration.None,
                         color = if (block.checked) tokens.readerMutedText else tokens.readerText
@@ -288,7 +315,7 @@ private fun MarkdownPreview(
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        text = block.text,
+                        text = styledInline(block.text, MaterialTheme.colorScheme.primary, tokens.codeBackground),
                         fontFamily = LiterataSerif,
                         fontStyle = FontStyle.Italic,
                         fontSize = fontSizeSp.sp,
@@ -332,7 +359,7 @@ private fun MarkdownPreview(
                     Row(modifier = Modifier.background(tokens.gridHeaderBackground)) {
                         block.headers.forEach { h ->
                             Text(
-                                text = h,
+                                text = styledInline(h, MaterialTheme.colorScheme.primary, tokens.codeBackground),
                                 fontWeight = FontWeight.Bold,
                                 color = tokens.readerText,
                                 modifier = Modifier
@@ -346,7 +373,7 @@ private fun MarkdownPreview(
                         Row {
                             r.forEach { c ->
                                 Text(
-                                    text = c,
+                                    text = styledInline(c, MaterialTheme.colorScheme.primary, tokens.codeBackground),
                                     color = tokens.readerText,
                                     modifier = Modifier
                                         .width(120.dp)
@@ -371,17 +398,29 @@ private fun styledInline(
     accent: androidx.compose.ui.graphics.Color,
     codeBg: androidx.compose.ui.graphics.Color
 ): AnnotatedString = buildAnnotatedString {
-    val pattern = Regex("(\\*\\*(.+?)\\*\\*|\\*(.+?)\\*|`([^`]+)`|~~(.+?)~~)")
+    val pattern = Regex("(!\\[([^\\]]*)\\]\\(([^)]+)\\)|\\[([^\\]]+)\\]\\(([^)]+)\\)|\\*\\*(.+?)\\*\\*|\\*(.+?)\\*|`([^`]+)`|~~(.+?)~~)")
     var cursor = 0
     for (match in pattern.findAll(raw)) {
         if (match.range.first > cursor) {
             append(raw.substring(cursor, match.range.first))
         }
-        val boldText = match.groups[2]?.value
-        val italicText = match.groups[3]?.value
-        val codeText = match.groups[4]?.value
-        val strikeText = match.groups[5]?.value
+        val imageAlt = match.groups[2]?.value
+        val linkText = match.groups[4]?.value
+        val boldText = match.groups[6]?.value
+        val italicText = match.groups[7]?.value
+        val codeText = match.groups[8]?.value
+        val strikeText = match.groups[9]?.value
         when {
+            imageAlt != null -> {
+                val start = length
+                append("[${imageAlt.ifBlank { "Image" }}]")
+                addStyle(SpanStyle(fontStyle = FontStyle.Italic, color = accent, background = codeBg), start, length)
+            }
+            linkText != null -> {
+                val start = length
+                append(linkText)
+                addStyle(SpanStyle(color = accent, textDecoration = TextDecoration.Underline), start, length)
+            }
             boldText != null -> {
                 val start = length
                 append(boldText)

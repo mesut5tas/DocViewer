@@ -76,7 +76,7 @@ class DocumentRepository(
         val cleanTitle = rawTitle.trim().ifBlank {
             if (isTurkish) "Yeni ${format.displayNameTr}" else "New ${format.displayNameEn}"
         }
-        val safeBase = cleanTitle.replace(Regex("[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_ -]"), "_").take(50).ifBlank { "METNA_Document" }
+        val safeBase = cleanTitle.replace(Regex("[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_ -]"), "_").trim('_', ' ').take(50).ifBlank { "Metna_Document" }
         val fileName = "$safeBase.${format.extension}"
         val file = File(documentsDir, "doc_${UUID.randomUUID()}.${format.extension}")
 
@@ -139,7 +139,7 @@ class DocumentRepository(
                 file,
                 EpubBook(
                     title = cleanTitle,
-                    author = "METNA",
+                    author = "Metna",
                     language = if (isTurkish) "tr" else "en",
                     chapters = listOf(
                         EpubChapter(
@@ -195,7 +195,7 @@ class DocumentRepository(
             val mimeType = resolver.getType(uri)
             val format = DocumentFormat.fromFileName(displayName)
                 ?: DocumentFormat.fromMimeType(mimeType)
-                ?: DocumentFormat.TXT
+                ?: return@withContext null
 
             val ext = displayName.substringAfterLast('.', format.extension).lowercase()
             val safeExt = if (ext.length in 1..6) ext else format.extension
@@ -260,10 +260,11 @@ class DocumentRepository(
         val dst = File(documentsDir, "dup_${UUID.randomUUID()}.$ext")
         runCatching { src.copyTo(dst, overwrite = true) }.getOrNull() ?: return@withContext null
         val now = System.currentTimeMillis()
+        val safeDupBase = doc.title.replace(Regex("[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_ -]"), "_").trim('_', ' ').take(50).ifBlank { "Metna_Document" }
         val copyEntity = doc.copy(
             id = 0L,
             title = "${doc.title} (2)",
-            fileName = "${doc.title}_2.$ext",
+            fileName = "${safeDupBase}_2.$ext",
             localPath = dst.absolutePath,
             sizeBytes = dst.length(),
             createdAt = now,
@@ -283,7 +284,7 @@ class DocumentRepository(
         val clean = newTitle.trim()
         if (clean.isEmpty()) return@withContext
         val fmt = runCatching { DocumentFormat.valueOf(doc.format) }.getOrDefault(DocumentFormat.TXT)
-        val safeBase = clean.replace(Regex("[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_ -]"), "_")
+        val safeBase = clean.replace(Regex("[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_ -]"), "_").trim('_', ' ').take(50).ifBlank { "Metna_Document" }
         documentDao.rename(doc.id, clean, "$safeBase.${fmt.extension}", System.currentTimeMillis())
     }
 
@@ -308,6 +309,12 @@ class DocumentRepository(
         val clean = name.trim()
         if (clean.isEmpty()) return null
         return folderDao.insert(FolderEntity(name = clean, colorHex = colorHex))
+    }
+
+    suspend fun updateFolder(folder: FolderEntity, name: String, colorHex: Long) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        folderDao.update(folder.copy(name = clean, colorHex = colorHex))
     }
 
     suspend fun deleteFolder(folder: FolderEntity) = folderDao.delete(folder)
@@ -379,35 +386,60 @@ class DocumentRepository(
         maxTotalBytes: Long = 50L * 1024L * 1024L
     ) {
         val now = System.currentTimeMillis()
-        val files = exportsDir.listFiles()?.filter { it.isFile }?.toMutableList() ?: return
-        // First pass: delete files older than maxAgeMs
-        val remaining = mutableListOf<File>()
-        for (f in files) {
-            if (now - f.lastModified() > maxAgeMs) {
-                runCatching { f.delete() }
+        val entries = exportsDir.listFiles()?.toList() ?: return
+        val remaining = mutableListOf<Pair<File, Long>>()
+        for (entry in entries) {
+            val (size, lastMod) = if (entry.isDirectory) {
+                val files = entry.walkTopDown().filter { it.isFile }.toList()
+                val totalSize = files.sumOf { it.length() }
+                val newestMod = files.maxOfOrNull { it.lastModified() } ?: entry.lastModified()
+                totalSize to newestMod
             } else {
-                remaining.add(f)
+                entry.length() to entry.lastModified()
+            }
+            if (now - lastMod > maxAgeMs) {
+                runCatching { entry.deleteRecursively() }
+            } else {
+                remaining.add(entry to size)
             }
         }
-        // Second pass: if still over budget, delete oldest first
-        var totalBytes = remaining.sumOf { it.length() }
+        var totalBytes = remaining.sumOf { it.second }
         if (totalBytes > maxTotalBytes) {
-            remaining.sortBy { it.lastModified() }
-            for (f in remaining) {
+            remaining.sortBy { it.first.lastModified() }
+            for ((entry, size) in remaining) {
                 if (totalBytes <= maxTotalBytes) break
-                val size = f.length()
-                if (runCatching { f.delete() }.getOrDefault(false)) {
+                if (runCatching { entry.deleteRecursively() }.getOrDefault(false)) {
                     totalBytes -= size
                 }
             }
         }
     }
 
+    /**
+     * Immediately removes all temporary share/export cache files.
+     */
+    fun clearExportCacheNow(): Long {
+        val entries = exportsDir.listFiles()?.toList() ?: return 0L
+        var freedBytes = 0L
+        for (entry in entries) {
+            val size = if (entry.isDirectory) {
+                entry.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            } else {
+                entry.length()
+            }
+            if (runCatching { entry.deleteRecursively() }.getOrDefault(false)) {
+                freedBytes += size
+            }
+        }
+        return freedBytes
+    }
+
     // Sharing via FileProvider
     fun prepareShareFile(sourceFile: File, desiredFileName: String): File {
         cleanupExportCache()
-        val safeName = desiredFileName.replace(Regex("[/\\\\:*?\"<>|]"), "_")
-        val dest = File(exportsDir, safeName)
+        val safeName = desiredFileName.replace(Regex("[/\\\\:*?\"<>|]"), "_").trim().ifBlank { "Metna_Document" }
+        val uniqueDir = File(exportsDir, UUID.randomUUID().toString()).apply { mkdirs() }
+        val dest = File(uniqueDir, safeName)
         sourceFile.copyTo(dest, overwrite = true)
         return dest
     }
@@ -424,8 +456,8 @@ class DocumentRepository(
         return Intent(Intent.ACTION_SEND).apply {
             type = fmt.mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, doc.title.ifBlank { "METNA" })
-            putExtra(Intent.EXTRA_TITLE, doc.fileName.ifBlank { "METNA" })
+            putExtra(Intent.EXTRA_SUBJECT, doc.title.ifBlank { "Metna" })
+            putExtra(Intent.EXTRA_TITLE, doc.fileName.ifBlank { "Metna" })
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
@@ -435,8 +467,8 @@ class DocumentRepository(
         return Intent(Intent.ACTION_SEND).apply {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, title.ifBlank { "METNA" })
-            putExtra(Intent.EXTRA_TITLE, file.name.ifBlank { "METNA" })
+            putExtra(Intent.EXTRA_SUBJECT, title.ifBlank { "Metna" })
+            putExtra(Intent.EXTRA_TITLE, file.name.ifBlank { "Metna" })
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
@@ -454,13 +486,15 @@ class DocumentRepository(
         return Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             type = "*/*"
             putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-            putExtra(Intent.EXTRA_SUBJECT, "METNA")
+            putExtra(Intent.EXTRA_SUBJECT, "Metna")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
 
     fun createExportCacheFile(fileName: String): File {
         cleanupExportCache()
-        return File(exportsDir, fileName.replace(Regex("[/\\\\:*?\"<>|]"), "_"))
+        val safeName = fileName.replace(Regex("[/\\\\:*?\"<>|]"), "_").trim().ifBlank { "Metna_Export" }
+        val uniqueDir = File(exportsDir, UUID.randomUUID().toString()).apply { mkdirs() }
+        return File(uniqueDir, safeName)
     }
 }

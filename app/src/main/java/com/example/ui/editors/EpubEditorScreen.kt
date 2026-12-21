@@ -60,6 +60,7 @@ import com.example.data.model.EpubBook
 import com.example.i18n.LocalAppStrings
 import com.example.ui.theme.LiterataSerif
 import com.example.ui.theme.LocalFolioTokens
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -288,7 +289,7 @@ fun EpubEditorScreen(
                 Text("${s.settingsFontSize}: ${fontSize.roundToInt()} sp")
                 Slider(value = fontSize, onValueChange = { fontSize = it }, valueRange = 13f..26f)
                 Spacer(Modifier.height(8.dp))
-                Text("${s.epubLineHeight}: ${"%.2f".format(lineHeightMultiplier)}")
+                Text("${s.epubLineHeight}: ${String.format(Locale.US, "%.2f", lineHeightMultiplier)}")
                 Slider(value = lineHeightMultiplier, onValueChange = { lineHeightMultiplier = it }, valueRange = 1.25f..2.1f)
             }
         }

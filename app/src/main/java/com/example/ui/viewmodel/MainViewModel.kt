@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 data class LibraryUiState(
     val documents: List<DocumentEntity> = emptyList(),
@@ -92,23 +93,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefsRepo.prefsFlow,
         combine(filterState, isBusy) { f, b -> f to b }
     ) { docs, recent, folders, prefs, (filter, busy) ->
+        val locale = if (prefs.language == AppLanguage.TR) Locale("tr", "TR") else Locale.ENGLISH
         val filtered = docs.filter { doc ->
             val fmtMatch = filter.format == null || doc.format == filter.format.name
             val favMatch = !filter.favoritesOnly || doc.isFavorite
             val folderMatch = filter.folderId == null || doc.folderId == filter.folderId
-            val q = filter.query.trim().lowercase()
+            val q = filter.query.trim().lowercase(locale)
             val queryMatch = q.isEmpty() ||
-                doc.title.lowercase().contains(q) ||
-                doc.fileName.lowercase().contains(q) ||
-                doc.tags.lowercase().contains(q) ||
-                doc.format.lowercase().contains(q)
+                doc.title.lowercase(locale).contains(q) ||
+                doc.fileName.lowercase(locale).contains(q) ||
+                doc.tags.lowercase(locale).contains(q) ||
+                doc.format.lowercase(locale).contains(q)
             fmtMatch && favMatch && folderMatch && queryMatch
         }.let { list ->
             when (prefs.sortOrder) {
                 SortOrder.NEWEST -> list.sortedByDescending { it.modifiedAt }
-                SortOrder.NAME -> list.sortedBy { it.title.lowercase() }
+                SortOrder.NAME -> list.sortedBy { it.title.lowercase(locale) }
                 SortOrder.SIZE -> list.sortedByDescending { it.sizeBytes }
-                SortOrder.FORMAT -> list.sortedWith(compareBy({ it.format }, { it.title.lowercase() }))
+                SortOrder.FORMAT -> list.sortedWith(compareBy({ it.format }, { it.title.lowercase(locale) }))
             }
         }
         LibraryUiState(
@@ -255,10 +257,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.createFolder(name, colorHex) }
     }
 
+    fun updateFolder(folder: FolderEntity, name: String, colorHex: Long) {
+        viewModelScope.launch { repository.updateFolder(folder, name, colorHex) }
+    }
+
     fun deleteFolder(folder: FolderEntity) {
         viewModelScope.launch {
             if (selectedFolderId.value == folder.id) selectedFolderId.value = null
             repository.deleteFolder(folder)
+        }
+    }
+
+    fun clearExportCache() {
+        viewModelScope.launch {
+            repository.clearExportCacheNow()
+            _toastEvents.emit(currentStrings().cacheCleared)
         }
     }
 

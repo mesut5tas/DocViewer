@@ -1,6 +1,6 @@
 {
-  "name": "METNA",
-  "description": "Every document, effortlessly edited. Read. Edit. Done. Metna ile tüm belgeleriniz tek bir hızlı ve sade uygulamada! Word (DOC, DOCX), Excel (XLS, XLSX), PowerPoint (PPT, PPTX), PDF, TXT, EPUB, CSV ve Markdown belgelerini çevrimdışı okuyun ve düzenleyin.",
+  "name": "Metna",
+  "description": "Every document, effortlessly edited. Read. Edit. Done. Metna ile belgeleriniz tek bir hızlı ve sade uygulamada! DOCX, XLSX, PPTX, PDF, TXT, EPUB, CSV ve Markdown belgelerini çevrimdışı okuyun ve düzenleyin.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -71,9 +71,11 @@ import com.example.data.model.DocxAlign
 import com.example.data.model.DocxBlock
 import com.example.data.model.DocxDocument
 import com.example.data.model.DocxListType
+import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppStrings
 import com.example.ui.theme.LiterataSerif
 import com.example.ui.theme.LocalFolioTokens
+import java.util.Locale
 import kotlin.math.max
 
 @Composable
@@ -89,7 +91,11 @@ fun DocxEditorScreen(
     var findQuery by remember { mutableStateOf("") }
     var replaceQuery by remember { mutableStateOf("") }
 
-    val selectedPara = document.blocks.getOrNull(focusedIndex) as? DocxBlock.Paragraph
+    val locale = remember(s.language) {
+        if (s.language == AppLanguage.TR) Locale("tr", "TR") else Locale.ENGLISH
+    }
+    val safeFocusedIndex = focusedIndex.coerceIn(0, (document.blocks.size - 1).coerceAtLeast(0))
+    val selectedPara = document.blocks.getOrNull(safeFocusedIndex) as? DocxBlock.Paragraph
 
     fun updateParagraph(index: Int, transform: (DocxBlock.Paragraph) -> DocxBlock.Paragraph) {
         val list = document.blocks.toMutableList()
@@ -303,8 +309,8 @@ fun DocxEditorScreen(
                         onClick = {
                             val updated = document.blocks.map { block ->
                                 when (block) {
-                                    is DocxBlock.Paragraph -> block.copy(text = block.text.replace(findQuery, replaceQuery, ignoreCase = true))
-                                    is DocxBlock.Table -> block.copy(rows = block.rows.map { r -> r.map { c -> c.replace(findQuery, replaceQuery, ignoreCase = true) } })
+                                    is DocxBlock.Paragraph -> block.copy(text = replaceDocxLocaleAware(block.text, findQuery, replaceQuery, locale))
+                                    is DocxBlock.Table -> block.copy(rows = block.rows.map { r -> r.map { c -> replaceDocxLocaleAware(c, findQuery, replaceQuery, locale) } })
                                 }
                             }
                             onChange(document.copy(blocks = updated))
@@ -583,4 +589,26 @@ fun DocxEditorScreen(
             )
         }
     }
+}
+
+private fun replaceDocxLocaleAware(
+    source: String,
+    needle: String,
+    replacement: String,
+    locale: Locale
+): String {
+    if (needle.isEmpty()) return source
+    val lowerSource = source.lowercase(locale)
+    val lowerNeedle = needle.lowercase(locale)
+    val sb = StringBuilder(source.length)
+    var cursor = 0
+    var idx = lowerSource.indexOf(lowerNeedle, cursor)
+    while (idx >= 0 && idx + lowerNeedle.length <= source.length) {
+        sb.append(source, cursor, idx)
+        sb.append(replacement)
+        cursor = idx + lowerNeedle.length
+        idx = lowerSource.indexOf(lowerNeedle, cursor)
+    }
+    if (cursor < source.length) sb.append(source, cursor, source.length)
+    return sb.toString()
 }

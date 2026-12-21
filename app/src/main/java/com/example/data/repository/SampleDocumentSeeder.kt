@@ -210,8 +210,8 @@ object SampleDocumentSeeder {
         )
         documentDao.insert(
             DocumentEntity(
-                title = "METNA Tanıtım Sunumu",
-                fileName = "METNA_Tanitim.pptx",
+                title = "Metna Tanıtım Sunumu",
+                fileName = "Metna_Tanitim.pptx",
                 format = DocumentFormat.PPTX.name,
                 localPath = pptxFile.absolutePath,
                 sizeBytes = pptxFile.length(),

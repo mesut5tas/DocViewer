@@ -54,6 +54,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,11 +68,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.local.UserPrefsState
 import com.example.data.model.DocumentFormat
 import com.example.data.repository.DocumentRepository
+import com.example.engine.TxtEngine
+import com.example.i18n.AppLanguage
+import com.example.i18n.AppStrings
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.FormatPill
 import com.example.ui.components.ReadingModeSelectorStrip
@@ -90,7 +97,10 @@ fun EditorHostScreen(
     prefs: UserPrefsState,
     onBack: () -> Unit,
     onReadingThemeChange: (ReadingThemeMode) -> Unit,
-    onPdfInvertChange: (Boolean) -> Unit
+    onPdfInvertChange: (Boolean) -> Unit,
+    onDirtyChange: (Boolean) -> Unit = {},
+    saveAndSwitchTrigger: Int = 0,
+    onSaveCompletedForSwitch: () -> Unit = {}
 ) {
     val vm: EditorViewModel = viewModel(
         key = "editor_$documentId",
@@ -135,13 +145,39 @@ fun EditorHostScreen(
         }
     }
 
+    val langTag = if (prefs.language == AppLanguage.TR) "tr-TR" else "en-US"
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(isDirty, isReadOnly) {
+        onDirtyChange(isDirty && !isReadOnly)
+    }
+
+    LaunchedEffect(saveAndSwitchTrigger) {
+        if (saveAndSwitchTrigger > 0) {
+            vm.save(langTag) { onSaveCompletedForSwitch() }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, isDirty, isReadOnly, prefs.autoSaveEnabled, langTag) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP &&
+                !isReadOnly && prefs.autoSaveEnabled && isDirty &&
+                content !is LoadedContent.Pdf && content !is LoadedContent.Loading && content !is LoadedContent.Error
+            ) {
+                vm.save(langTag)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     // Debounced auto-save when enabled and writable
-    LaunchedEffect(content, isDirty, isReadOnly, prefs.autoSaveEnabled) {
+    LaunchedEffect(content, isDirty, isReadOnly, prefs.autoSaveEnabled, langTag) {
         if (!isReadOnly && prefs.autoSaveEnabled && isDirty &&
             content !is LoadedContent.Pdf && content !is LoadedContent.Loading && content !is LoadedContent.Error
         ) {
             delay(2500L)
-            vm.save()
+            vm.save(langTag)
         }
     }
 
@@ -157,7 +193,7 @@ fun EditorHostScreen(
                 scope.launch { snackbarHostState.showSnackbar(s.msgNoShareApp) }
             }
         }
-        if (isDirty) vm.save { shareAfterSave() } else shareAfterSave()
+        if (isDirty) vm.save(langTag) { shareAfterSave() } else shareAfterSave()
     }
 
     Scaffold(
@@ -231,7 +267,7 @@ fun EditorHostScreen(
                         }
                         IconButton(
                             onClick = {
-                                vm.save { ok ->
+                                vm.save(langTag) { ok ->
                                     scope.launch {
                                         snackbarHostState.showSnackbar(if (ok) s.msgSaved else s.msgSaveFailed)
                                     }
@@ -360,12 +396,23 @@ fun EditorHostScreen(
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
                         .padding(horizontal = 16.dp, vertical = 6.dp)
                 ) {
-                    Text(
-                        text = s.exportingProgress(pct),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = s.exportingProgress(pct),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = { vm.cancelExport() },
+                            modifier = Modifier.testTag("editor_cancel_export")
+                        ) {
+                            Text(s.cancel)
+                        }
+                    }
                     LinearProgressIndicator(
                         progress = { progress.coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth()
@@ -373,7 +420,7 @@ fun EditorHostScreen(
                 }
             }
             val bannerText = when {
-                !bannerWarning.isNullOrBlank() -> bannerWarning
+                !bannerWarning.isNullOrBlank() -> localizeEditorMessage(bannerWarning.orEmpty(), s)
                 doc?.sourceUri != null && content !is LoadedContent.Loading && content !is LoadedContent.Error -> s.localCopyHint
                 else -> null
             }
@@ -430,7 +477,7 @@ fun EditorHostScreen(
                         Spacer(Modifier.height(12.dp))
                         Text(s.errorOpeningDocument, style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(4.dp))
-                        Text(state.message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(localizeEditorMessage(state.message, s), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(16.dp))
                         Button(onClick = { vm.loadDocument() }) { Text(s.retry) }
                     }
@@ -559,7 +606,7 @@ fun EditorHostScreen(
             confirmButton = {
                 Button(onClick = {
                     showUnsavedDialog = false
-                    vm.save { onBack() }
+                    vm.save(langTag) { onBack() }
                 }) { Text(s.saveAndLeave) }
             },
             dismissButton = {
@@ -590,7 +637,9 @@ fun EditorHostScreen(
                 Button(
                     enabled = newName.isNotBlank(),
                     onClick = {
-                        vm.rename(newName)
+                        vm.rename(newName) {
+                            scope.launch { snackbarHostState.showSnackbar(s.msgRenamed) }
+                        }
                         showRenameDialog = false
                     }
                 ) { Text(s.save) }
@@ -599,5 +648,30 @@ fun EditorHostScreen(
                 TextButton(onClick = { showRenameDialog = false }) { Text(s.cancel) }
             }
         )
+    }
+}
+
+private fun localizeEditorMessage(raw: String, s: AppStrings): String {
+    val isTr = s.language == AppLanguage.TR
+    return when {
+        raw == TxtEngine.ERROR_FILE_TOO_LARGE -> s.fileTooLargeError
+        raw == "LARGE_TEXT_WARNING" -> s.largeTextWarning
+        raw.contains("Legacy binary", ignoreCase = true) || raw.contains("old binary", ignoreCase = true) -> {
+            if (isTr) {
+                "Eski ikili Office biçimi (.doc/.xls/.ppt) salt okunur olarak açıldı. Düzenleme için modern .docx/.xlsx/.pptx biçimini kullanın."
+            } else {
+                raw
+            }
+        }
+        raw.contains("password-protected", ignoreCase = true) -> {
+            if (isTr) "Bu PDF şifre korumalı veya şifrelenmiş." else raw
+        }
+        raw.contains("not a valid", ignoreCase = true) && isTr -> {
+            "Dosya geçerli veya desteklenen bir belge biçiminde değil."
+        }
+        raw.contains("no readable pages", ignoreCase = true) && isTr -> {
+            "PDF dosyasında okunabilir sayfa bulunamadı."
+        }
+        else -> raw
     }
 }

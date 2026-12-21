@@ -152,7 +152,7 @@ fun LibraryScreen(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_metna_logo),
-                        contentDescription = "METNA logo",
+                        contentDescription = "Metna logo",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(44.dp)
@@ -166,7 +166,7 @@ fun LibraryScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "METNA",
+                            text = "Metna",
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onBackground,
@@ -246,6 +246,23 @@ fun LibraryScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+        }
+
+        if (state.isBusy) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = s.importingLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
         }
 

@@ -87,12 +87,16 @@ enum class DocumentFormat(
         val supportedMimeTypes: Array<String> = arrayOf(
             "application/pdf",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/msword",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-excel",
             "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/vnd.ms-powerpoint",
             "application/epub+zip",
             "text/plain",
             "text/csv",
             "text/comma-separated-values",
+            "text/tab-separated-values",
             "text/markdown",
             "text/x-markdown",
             "application/octet-stream"
@@ -125,7 +129,7 @@ enum class DocumentFormat(
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
                 "application/vnd.ms-powerpoint" -> PPTX
                 "application/epub+zip" -> EPUB
-                "text/csv", "text/comma-separated-values" -> CSV
+                "text/csv", "text/comma-separated-values", "text/tab-separated-values" -> CSV
                 "text/markdown", "text/x-markdown" -> MD
                 "text/plain" -> TXT
                 else -> null

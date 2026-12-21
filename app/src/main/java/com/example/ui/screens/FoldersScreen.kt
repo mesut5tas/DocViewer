@@ -16,23 +16,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,6 +69,7 @@ private val FolderPalette = listOf(
 fun FoldersScreen(
     state: LibraryUiState,
     onCreateFolder: (name: String, colorHex: Long) -> Unit,
+    onUpdateFolder: (folder: FolderEntity, name: String, colorHex: Long) -> Unit = { _, _, _ -> },
     onDeleteFolder: (FolderEntity) -> Unit,
     onOpenDocument: (DocumentEntity) -> Unit,
     onFavoriteToggle: (DocumentEntity) -> Unit,
@@ -72,13 +77,16 @@ fun FoldersScreen(
     modifier: Modifier = Modifier
 ) {
     val s = LocalAppStrings.current
-    var activeFolder by remember { mutableStateOf<FolderEntity?>(null) }
+    var activeFolderId by remember { mutableStateOf<Long?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
+    var folderToEdit by remember { mutableStateOf<FolderEntity?>(null) }
     var folderToDelete by remember { mutableStateOf<FolderEntity?>(null) }
 
+    val activeFolder = state.folders.firstOrNull { it.id == activeFolderId }
+
     if (activeFolder != null) {
-        BackHandler { activeFolder = null }
-        val folder = activeFolder!!
+        BackHandler { activeFolderId = null }
+        val folder = activeFolder
         val folderDocs = state.allDocuments.filter { it.folderId == folder.id }
         Column(
             modifier = modifier
@@ -91,7 +99,7 @@ fun FoldersScreen(
                     .padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { activeFolder = null }) {
+                IconButton(onClick = { activeFolderId = null }) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = s.close)
                 }
                 Icon(
@@ -107,6 +115,13 @@ fun FoldersScreen(
                         s.documentCount(folderDocs.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = { folderToEdit = folder }) {
+                    Icon(
+                        Icons.Rounded.Edit,
+                        contentDescription = s.editFolder,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = { folderToDelete = folder }) {
@@ -196,7 +211,7 @@ fun FoldersScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(18.dp))
                                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
-                                .clickable { activeFolder = folder },
+                                .clickable { activeFolderId = folder.id },
                             color = MaterialTheme.colorScheme.surface,
                             shape = RoundedCornerShape(18.dp)
                         ) {
@@ -253,23 +268,32 @@ fun FoldersScreen(
                     )
                     Spacer(Modifier.height(14.dp))
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
                     ) {
                         FolderPalette.forEach { hex ->
                             val selected = hex == color
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .minimumInteractiveComponentSize()
                                     .clip(CircleShape)
-                                    .background(Color(hex))
-                                    .border(
-                                        width = if (selected) 3.dp else 0.dp,
-                                        color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                        shape = CircleShape
-                                    )
-                                    .clickable { color = hex }
-                            )
+                                    .clickable { color = hex },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(hex))
+                                        .border(
+                                            width = if (selected) 3.dp else 0.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                            shape = CircleShape
+                                        )
+                                )
+                            }
                         }
                     }
                 }
@@ -289,6 +313,68 @@ fun FoldersScreen(
         )
     }
 
+    folderToEdit?.let { target ->
+        var name by remember(target.id) { mutableStateOf(target.name) }
+        var color by remember(target.id) { mutableLongStateOf(target.colorHex) }
+        AlertDialog(
+            onDismissRequest = { folderToEdit = null },
+            title = { Text(s.editFolder) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(s.folderNameHint) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        FolderPalette.forEach { hex ->
+                            val selected = hex == color
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CircleShape)
+                                    .clickable { color = hex },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(hex))
+                                        .border(
+                                            width = if (selected) 3.dp else 0.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                            shape = CircleShape
+                                        )
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = name.isNotBlank(),
+                    onClick = {
+                        onUpdateFolder(target, name.trim(), color)
+                        folderToEdit = null
+                    }
+                ) { Text(s.save) }
+            },
+            dismissButton = {
+                TextButton(onClick = { folderToEdit = null }) { Text(s.cancel) }
+            }
+        )
+    }
+
     folderToDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { folderToDelete = null },
@@ -299,7 +385,7 @@ fun FoldersScreen(
                     onClick = {
                         onDeleteFolder(target)
                         folderToDelete = null
-                        activeFolder = null
+                        activeFolderId = null
                     }
                 ) { Text(s.delete) }
             },

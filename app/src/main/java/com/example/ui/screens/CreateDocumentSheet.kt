@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FileOpen
@@ -140,37 +137,43 @@ fun CreateDocumentSheet(
                 HorizontalDivider(modifier = Modifier.weight(1f))
             }
 
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.height(176.dp)
-            ) {
-                items(DocumentFormat.entries) { fmt ->
-                    val selected = fmt == selectedFormat
-                    Column(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(
-                                width = if (selected) 2.dp else 1.dp,
-                                color = if (selected) fmt.accentColor else MaterialTheme.colorScheme.outlineVariant,
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .clickable { selectedFormat = fmt }
-                            .padding(vertical = 10.dp, horizontal = 4.dp)
-                            .testTag("create_format_${fmt.extension}"),
-                        horizontalAlignment = Alignment.CenterHorizontally
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DocumentFormat.entries.chunked(4).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FormatIconBadge(format = fmt, size = 36.dp)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = fmt.label(s.language),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        rowItems.forEach { fmt ->
+                            val selected = fmt == selectedFormat
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) fmt.accentColor else MaterialTheme.colorScheme.outlineVariant,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable { selectedFormat = fmt }
+                                    .padding(vertical = 10.dp, horizontal = 4.dp)
+                                    .testTag("create_format_${fmt.extension}"),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                FormatIconBadge(format = fmt, size = 36.dp)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = fmt.label(s.language),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        repeat(4 - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }

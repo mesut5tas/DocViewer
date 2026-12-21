@@ -94,7 +94,7 @@ fun PptxEditorScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF0A0E12))
+                .background(MaterialTheme.colorScheme.scrim)
         ) {
             HorizontalPager(
                 state = pagerState,

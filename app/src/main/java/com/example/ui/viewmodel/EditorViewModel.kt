@@ -25,7 +25,9 @@ import com.example.engine.PdfEngine
 import com.example.engine.PptxEngine
 import com.example.engine.TxtEngine
 import com.example.engine.XlsxEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -95,6 +97,7 @@ class EditorViewModel(
 
     private val saveMutex = Mutex()
     private val saveRevision = AtomicLong(0L)
+    private var exportJob: Job? = null
 
     private val undoStack = ArrayDeque<UndoEntry>()
     private val redoStack = ArrayDeque<UndoEntry>()
@@ -153,9 +156,7 @@ class EditorViewModel(
                         DocumentFormat.CSV -> LoadOutcome(LoadedContent.Csv(CsvEngine.read(file)))
                         DocumentFormat.TXT -> {
                             val (t, enc) = TxtEngine.readWithEncoding(file)
-                            val warn = if (file.length() > 512 * 1024) {
-                                "Large text file (>512 KB). Editing may feel slower."
-                            } else null
+                            val warn = if (file.length() > 512 * 1024) "LARGE_TEXT_WARNING" else null
                             LoadOutcome(LoadedContent.Txt(t, enc), warning = warn)
                         }
                         DocumentFormat.MD -> {
@@ -271,7 +272,7 @@ class EditorViewModel(
         updateHistoryFlags()
     }
 
-    fun save(onDone: ((Boolean) -> Unit)? = null) {
+    fun save(langTag: String = "tr-TR", onDone: ((Boolean) -> Unit)? = null) {
         val doc = _document.value ?: run { onDone?.invoke(false); return }
         if (_isReadOnly.value) {
             onDone?.invoke(false)
@@ -298,7 +299,7 @@ class EditorViewModel(
                         when (snapshot) {
                             is LoadedContent.Docx -> DocxEngine.write(file, snapshot.doc)
                             is LoadedContent.Xlsx -> XlsxEngine.write(file, snapshot.workbook)
-                            is LoadedContent.Pptx -> PptxEngine.write(file, snapshot.presentation)
+                            is LoadedContent.Pptx -> PptxEngine.write(file, snapshot.presentation, langTag)
                             is LoadedContent.Epub -> EpubEngine.write(file, snapshot.book)
                             is LoadedContent.Csv -> CsvEngine.write(file, snapshot.doc)
                             is LoadedContent.Txt -> TxtEngine.write(file, snapshot.text)
@@ -339,11 +340,12 @@ class EditorViewModel(
         }
     }
 
-    fun rename(newTitle: String) {
+    fun rename(newTitle: String, onDone: (() -> Unit)? = null) {
         val doc = _document.value ?: return
         viewModelScope.launch {
             repository.renameDocument(doc, newTitle)
             _document.value = repository.getDocument(doc.id)
+            onDone?.invoke()
         }
     }
 
@@ -416,9 +418,17 @@ class EditorViewModel(
         }
     }
 
+    fun cancelExport() {
+        exportJob?.cancel()
+        exportJob = null
+        _exportProgress.value = null
+        _isSaving.value = false
+    }
+
     fun exportAnnotatedPdf(onShareIntent: (Intent) -> Unit, onError: () -> Unit) {
         val doc = _document.value ?: return
-        viewModelScope.launch {
+        exportJob?.cancel()
+        exportJob = viewModelScope.launch {
             _isSaving.value = true
             _exportProgress.value = 0f
             try {
@@ -435,9 +445,12 @@ class EditorViewModel(
                 if (ok) {
                     onShareIntent(repository.buildShareFileIntent(outFile, DocumentFormat.PDF.mimeType, doc.title))
                 } else onError()
+            } catch (_: CancellationException) {
+                // User cancelled export
             } finally {
                 _exportProgress.value = null
                 _isSaving.value = false
+                exportJob = null
             }
         }
     }

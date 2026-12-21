@@ -69,6 +69,7 @@ fun XlsxEditorScreen(
     var selectedRow by remember { mutableIntStateOf(0) }
     var selectedCol by remember { mutableIntStateOf(0) }
     var showAddSheetDialog by remember { mutableStateOf(false) }
+    var sheetToDeleteIndex by remember { mutableStateOf<Int?>(null) }
 
     val safeSheetIndex = activeSheetIndex.coerceIn(0, (workbook.sheets.size - 1).coerceAtLeast(0))
     val sheet = workbook.sheets[safeSheetIndex]
@@ -328,11 +329,7 @@ fun XlsxEditorScreen(
                             )
                             if (workbook.sheets.size > 1 && active) {
                                 IconButton(
-                                    onClick = {
-                                        val next = workbook.sheets.toMutableList().apply { removeAt(idx) }
-                                        activeSheetIndex = (idx - 1).coerceAtLeast(0)
-                                        onChange(workbook.copy(sheets = next))
-                                    }
+                                    onClick = { sheetToDeleteIndex = idx }
                                 ) {
                                     Icon(Icons.Rounded.Close, contentDescription = s.deleteSheet, modifier = Modifier.size(16.dp))
                                 }
@@ -373,12 +370,40 @@ fun XlsxEditorScreen(
                         val added = XlsxSheet(name = newName.trim().take(31), rowCount = 20, colCount = 8)
                         onChange(workbook.copy(sheets = workbook.sheets + added))
                         activeSheetIndex = workbook.sheets.size
+                        selectedRow = 0
+                        selectedCol = 0
                         showAddSheetDialog = false
                     }
                 ) { Text(s.add) }
             },
             dismissButton = {
                 TextButton(onClick = { showAddSheetDialog = false }) { Text(s.cancel) }
+            }
+        )
+    }
+
+    sheetToDeleteIndex?.let { idx ->
+        val sheetName = workbook.sheets.getOrNull(idx)?.name.orEmpty()
+        AlertDialog(
+            onDismissRequest = { sheetToDeleteIndex = null },
+            title = { Text(s.deleteSheetConfirmTitle) },
+            text = { Text(s.deleteSheetConfirmBody(sheetName)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (workbook.sheets.size > 1 && idx in workbook.sheets.indices) {
+                            val next = workbook.sheets.toMutableList().apply { removeAt(idx) }
+                            activeSheetIndex = (idx - 1).coerceAtLeast(0)
+                            selectedRow = 0
+                            selectedCol = 0
+                            onChange(workbook.copy(sheets = next))
+                        }
+                        sheetToDeleteIndex = null
+                    }
+                ) { Text(s.delete) }
+            },
+            dismissButton = {
+                TextButton(onClick = { sheetToDeleteIndex = null }) { Text(s.cancel) }
             }
         )
     }

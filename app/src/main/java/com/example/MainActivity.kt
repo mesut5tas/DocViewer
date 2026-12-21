@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
@@ -42,6 +44,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -62,6 +65,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,7 +98,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleIncomingIntent(intent)
+        if (savedInstanceState == null) {
+            handleIncomingIntent(intent)
+        }
 
         setContent {
             val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
@@ -137,8 +143,11 @@ private fun FolioDeskApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    var activeTab by remember { mutableIntStateOf(0) } // 0=Library, 1=Recent, 2=Folders, 3=Settings
-    var openDocumentId by remember { mutableStateOf<Long?>(null) }
+    var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0=Library, 1=Recent, 2=Folders, 3=Settings
+    var openDocumentId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var editorIsDirty by remember { mutableStateOf(false) }
+    var pendingSwitchDocId by remember { mutableStateOf<Long?>(null) }
+    var saveAndSwitchTrigger by remember { mutableIntStateOf(0) }
 
     var showCreateSheet by remember { mutableStateOf(false) }
     var actionDoc by remember { mutableStateOf<DocumentEntity?>(null) }
@@ -173,7 +182,11 @@ private fun FolioDeskApp(
 
     LaunchedEffect(Unit) {
         mainViewModel.openDocumentEvent.collect { docId ->
-            openDocumentId = docId
+            if (openDocumentId != null && openDocumentId != docId && editorIsDirty) {
+                pendingSwitchDocId = docId
+            } else {
+                openDocumentId = docId
+            }
         }
     }
 
@@ -183,9 +196,22 @@ private fun FolioDeskApp(
                 documentId = docId,
                 repository = mainViewModel.repository,
                 prefs = uiState.prefs,
-                onBack = { openDocumentId = null },
+                onBack = {
+                    editorIsDirty = false
+                    openDocumentId = null
+                },
                 onReadingThemeChange = { mainViewModel.setReadingTheme(it) },
-                onPdfInvertChange = { mainViewModel.setPdfInvertInDark(it) }
+                onPdfInvertChange = { mainViewModel.setPdfInvertInDark(it) },
+                onDirtyChange = { editorIsDirty = it },
+                saveAndSwitchTrigger = saveAndSwitchTrigger,
+                onSaveCompletedForSwitch = {
+                    pendingSwitchDocId?.let { nextId ->
+                        openDocumentId = nextId
+                    }
+                    pendingSwitchDocId = null
+                    editorIsDirty = false
+                    saveAndSwitchTrigger = 0
+                }
             )
         } else {
             val navItems = listOf(
@@ -247,6 +273,7 @@ private fun FolioDeskApp(
                         2 -> FoldersScreen(
                             state = uiState,
                             onCreateFolder = { name, color -> mainViewModel.createFolder(name, color) },
+                            onUpdateFolder = { folder, name, color -> mainViewModel.updateFolder(folder, name, color) },
                             onDeleteFolder = { mainViewModel.deleteFolder(it) },
                             onOpenDocument = { openDocumentId = it.id },
                             onFavoriteToggle = { mainViewModel.toggleFavorite(it) },
@@ -261,6 +288,7 @@ private fun FolioDeskApp(
                             onFontSizeChange = { mainViewModel.setDefaultFontSizeSp(it) },
                             onAutoSaveChange = { mainViewModel.setAutoSave(it) },
                             onRestoreSamples = { mainViewModel.restoreSampleDocuments() },
+                            onClearCache = { mainViewModel.clearExportCache() },
                             modifier = mod
                         )
                     }
@@ -301,7 +329,20 @@ private fun FolioDeskApp(
                                     )
                                 }
                             }
-                            contentBody(Modifier.weight(1f).fillMaxHeight())
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            ) {
+                                contentBody(Modifier.fillMaxSize())
+                                if (uiState.isBusy) {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .align(Alignment.TopCenter)
+                                    )
+                                }
+                            }
                         }
                     }
                 } else {
@@ -350,6 +391,13 @@ private fun FolioDeskApp(
                                 .padding(innerPadding)
                         ) {
                             contentBody(Modifier.fillMaxSize())
+                            if (uiState.isBusy) {
+                                LinearProgressIndicator(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .align(Alignment.TopCenter)
+                                )
+                            }
                         }
                     }
                 }
@@ -426,7 +474,7 @@ private fun FolioDeskApp(
             onDismissRequest = { moveDoc = null },
             title = { Text(s.moveToFolder) },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -494,6 +542,31 @@ private fun FolioDeskApp(
             },
             dismissButton = {
                 TextButton(onClick = { deleteDoc = null }) { Text(s.cancel) }
+            }
+        )
+    }
+
+    pendingSwitchDocId?.let { nextId ->
+        AlertDialog(
+            onDismissRequest = { pendingSwitchDocId = null },
+            title = { Text(s.unsavedSwitchTitle) },
+            text = { Text(s.unsavedSwitchBody) },
+            confirmButton = {
+                Button(onClick = { saveAndSwitchTrigger++ }) {
+                    Text(s.saveAndLeave)
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        openDocumentId = nextId
+                        pendingSwitchDocId = null
+                        editorIsDirty = false
+                    }) { Text(s.switchNow) }
+                    TextButton(onClick = { pendingSwitchDocId = null }) {
+                        Text(s.stay)
+                    }
+                }
             }
         )
     }

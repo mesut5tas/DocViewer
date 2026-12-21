@@ -117,7 +117,7 @@ object MarkdownEngine {
             while (i < lines.size) {
                 val cur = lines[i].trim()
                 if (cur.isEmpty() ||
-                    cur.startsWith("#") ||
+                    Regex("^#{1,6}\\s+").containsMatchIn(cur) ||
                     cur.startsWith("```") ||
                     cur.startsWith(">") ||
                     Regex("^[-*+]\\s+").containsMatchIn(cur) ||
@@ -147,7 +147,7 @@ object MarkdownEngine {
         line.trim().trim('|').split('|').map { it.trim() }
 
     fun toggleChecklistLine(markdown: String, lineIndex: Int): String {
-        val lines = markdown.replace("\r\n", "\n").split("\n").toMutableList()
+        val lines = markdown.replace("\r\n", "\n").replace("\r", "\n").split("\n").toMutableList()
         if (lineIndex !in lines.indices) return markdown
         val line = lines[lineIndex]
         val updated = when {
@@ -163,12 +163,19 @@ object MarkdownEngine {
 
     fun toPlainText(markdown: String): String =
         markdown
-            .replace(Regex("(?m)^#{1,4}\\s+"), "")
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
+            .replace(Regex("(?m)^```.*$"), "")
+            .replace(Regex("(?m)^#{1,6}\\s+"), "")
+            .replace(Regex("(?m)^>\\s?"), "")
+            .replace(Regex("!\\[([^\\]]*)]\\([^)]+\\)"), "$1")
+            .replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
             .replace(Regex("\\*\\*(.+?)\\*\\*"), "$1")
             .replace(Regex("__(.+?)__"), "$1")
             .replace(Regex("\\*(.+?)\\*"), "$1")
             .replace(Regex("_(.+?)_"), "$1")
             .replace(Regex("~~(.+?)~~"), "$1")
             .replace(Regex("`([^`]+)`"), "$1")
-            .replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
 }

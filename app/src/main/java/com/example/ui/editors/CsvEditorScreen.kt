@@ -26,6 +26,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -49,8 +51,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.CsvDocument
+import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppStrings
 import com.example.ui.theme.LocalFolioTokens
+import java.util.Locale
 
 @Composable
 fun CsvEditorScreen(
@@ -60,21 +64,25 @@ fun CsvEditorScreen(
 ) {
     val s = LocalAppStrings.current
     val tokens = LocalFolioTokens.current
+    val locale = remember(s.language) {
+        if (s.language == AppLanguage.TR) Locale("tr", "TR") else Locale.ENGLISH
+    }
     var filterQuery by remember { mutableStateOf("") }
     var sortAsc by remember { mutableStateOf(true) }
     var sortCol by remember { mutableIntStateOf(-1) }
+    var rowToDelete by remember { mutableStateOf<Int?>(null) }
     val hScroll = rememberScrollState()
 
     val colCount = document.rows.maxOfOrNull { it.size }?.coerceAtLeast(1) ?: 1
     val headerRow = if (document.hasHeader) document.rows.firstOrNull().orEmpty() else emptyList()
-    val dataRowsWithIndex = remember(document.rows, document.hasHeader, filterQuery, sortCol, sortAsc) {
+    val dataRowsWithIndex = remember(document.rows, document.hasHeader, filterQuery, sortCol, sortAsc, locale) {
         val start = if (document.hasHeader) 1 else 0
-        val q = filterQuery.trim().lowercase()
+        val q = filterQuery.trim().lowercase(locale)
         val base = document.rows.drop(start).mapIndexed { offset, row -> (start + offset) to row }
-            .filter { (_, row) -> q.isEmpty() || row.any { it.lowercase().contains(q) } }
+            .filter { (_, row) -> q.isEmpty() || row.any { it.lowercase(locale).contains(q) } }
         if (sortCol in 0 until colCount) {
-            if (sortAsc) base.sortedBy { (_, r) -> r.getOrNull(sortCol).orEmpty().lowercase() }
-            else base.sortedByDescending { (_, r) -> r.getOrNull(sortCol).orEmpty().lowercase() }
+            if (sortAsc) base.sortedBy { (_, r) -> r.getOrNull(sortCol).orEmpty().lowercase(locale) }
+            else base.sortedByDescending { (_, r) -> r.getOrNull(sortCol).orEmpty().lowercase(locale) }
         } else base
     }
 
@@ -152,12 +160,9 @@ fun CsvEditorScreen(
                 for (c in 0 until colCount) {
                     Row(
                         modifier = Modifier
-                            .width(cellWidth)
+                            .width(cellWidth + 24.dp)
                             .border(0.5.dp, tokens.readerDivider)
-                            .clickable {
-                                if (sortCol == c) sortAsc = !sortAsc else { sortCol = c; sortAsc = true }
-                            }
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                            .padding(start = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         BasicTextField(
@@ -170,14 +175,22 @@ fun CsvEditorScreen(
                                 fontSize = 13.sp
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 10.dp)
                         )
-                        Icon(
-                            Icons.AutoMirrored.Rounded.Sort,
-                            contentDescription = s.sortColumn,
-                            modifier = Modifier.size(14.dp),
-                            tint = if (sortCol == c) MaterialTheme.colorScheme.primary else tokens.readerMutedText
-                        )
+                        IconButton(
+                            onClick = {
+                                if (sortCol == c) sortAsc = !sortAsc else { sortCol = c; sortAsc = true }
+                            }
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.Sort,
+                                contentDescription = s.sortColumn,
+                                modifier = Modifier.size(16.dp),
+                                tint = if (sortCol == c) MaterialTheme.colorScheme.primary else tokens.readerMutedText
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.width(48.dp))
@@ -215,17 +228,14 @@ fun CsvEditorScreen(
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             modifier = Modifier
-                                .width(cellWidth)
+                                .width(cellWidth + 24.dp)
                                 .border(0.5.dp, tokens.readerDivider)
                                 .padding(horizontal = 8.dp, vertical = 10.dp)
                         )
                     }
                     IconButton(
                         enabled = document.rows.size > 1,
-                        onClick = {
-                            val next = document.rows.toMutableList().apply { removeAt(origRowIdx) }
-                            onChange(document.copy(rows = next))
-                        }
+                        onClick = { rowToDelete = origRowIdx }
                     ) {
                         Icon(
                             Icons.Rounded.DeleteOutline,
@@ -257,5 +267,27 @@ fun CsvEditorScreen(
             }
             Text(delimName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }
+    }
+
+    rowToDelete?.let { targetIdx ->
+        AlertDialog(
+            onDismissRequest = { rowToDelete = null },
+            title = { Text(s.deleteRowConfirmTitle) },
+            text = { Text(s.deleteRowConfirmBody) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (targetIdx in document.rows.indices && document.rows.size > 1) {
+                            val next = document.rows.toMutableList().apply { removeAt(targetIdx) }
+                            onChange(document.copy(rows = next))
+                        }
+                        rowToDelete = null
+                    }
+                ) { Text(s.delete) }
+            },
+            dismissButton = {
+                TextButton(onClick = { rowToDelete = null }) { Text(s.cancel) }
+            }
+        )
     }
 }

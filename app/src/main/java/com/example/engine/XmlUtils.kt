@@ -278,11 +278,7 @@ object XmlUtils {
             }
         }
 
-        if (targetFile.exists()) targetFile.delete()
-        if (!tmpFile.renameTo(targetFile)) {
-            tmpFile.copyTo(targetFile, overwrite = true)
-            tmpFile.delete()
-        }
+        commitTempFile(tmpFile, targetFile)
     }
 
     fun writeZipAtomic(targetFile: File, entries: Map<String, ByteArray>, uncompressedFirst: String? = null) {
@@ -310,10 +306,42 @@ object XmlUtils {
                 zos.closeEntry()
             }
         }
-        if (targetFile.exists()) targetFile.delete()
-        if (!tmpFile.renameTo(targetFile)) {
-            tmpFile.copyTo(targetFile, overwrite = true)
-            tmpFile.delete()
+        commitTempFile(tmpFile, targetFile)
+    }
+
+    /**
+     * Safely replaces [targetFile] with [tmpFile] using backup-swap semantics so the original
+     * document is never destroyed if rename/copy fails or disk fills up mid-write.
+     */
+    fun commitTempFile(tmpFile: File, targetFile: File) {
+        targetFile.parentFile?.mkdirs()
+        val backupFile = File(targetFile.parentFile, "${targetFile.name}.${System.nanoTime()}.bak")
+        val hadTarget = targetFile.exists()
+        if (hadTarget && !targetFile.renameTo(backupFile)) {
+            runCatching { targetFile.copyTo(backupFile, overwrite = true) }
+        }
+        val placed = if (tmpFile.renameTo(targetFile)) {
+            true
+        } else {
+            runCatching {
+                tmpFile.copyTo(targetFile, overwrite = true)
+                tmpFile.delete()
+                true
+            }.getOrDefault(false)
+        }
+        if (placed) {
+            if (backupFile.exists()) runCatching { backupFile.delete() }
+        } else {
+            if (hadTarget && backupFile.exists()) {
+                runCatching {
+                    if (!backupFile.renameTo(targetFile)) {
+                        backupFile.copyTo(targetFile, overwrite = true)
+                        backupFile.delete()
+                    }
+                }
+            }
+            if (tmpFile.exists()) runCatching { tmpFile.delete() }
+            throw java.io.IOException("Failed to commit file atomically: ${targetFile.name}")
         }
     }
 
