@@ -204,12 +204,23 @@ data class AppStrings(
     val columnLabel: (Int) -> String,
     val readOnlyBadge: String,
     val localCopyHint: String,
-    val exportingProgress: (Int) -> String
+    val exportingProgress: (Int) -> String,
+    // About / Brand / ASO
+    val aboutTitle: String,
+    val aboutHeadline: String,
+    val aboutSlogan: String,
+    val aboutIntro: String,
+    val aboutFormatsTitle: String,
+    val aboutFormats: List<String>,
+    val aboutWhyTitle: String,
+    val aboutHighlights: List<Pair<String, String>>,
+    val aboutAudience: String,
+    val aboutCta: String
 )
 
 val TurkishStrings = AppStrings(
     language = AppLanguage.TR,
-    appTagline = "Çevrimdışı Belge Atölyesi",
+    appTagline = "Oku. Düzenle. Bitti.",
     navLibrary = "Kütüphane",
     navRecent = "Son Açılan",
     navFolders = "Klasörler",
@@ -393,12 +404,34 @@ val TurkishStrings = AppStrings(
     columnLabel = { "Sütun $it" },
     readOnlyBadge = "Salt Okunur",
     localCopyHint = "Düzenlemeler yerel kopyaya kaydedilir. Orijinal konuma yazmak için Dışa Aktar'ı kullanın.",
-    exportingProgress = { "Dışa aktarılıyor... %$it" }
+    exportingProgress = { "Dışa aktarılıyor... %$it" },
+    aboutTitle = "METNA Hakkında",
+    aboutHeadline = "Metna ile tüm belgeleriniz tek bir hızlı ve sade uygulamada!",
+    aboutSlogan = "Every document, effortlessly edited. • Read. Edit. Done.",
+    aboutIntro = "Farklı dosya türleri için ayrı ayrı uygulama yüklemeye son verin. Metna; Word, Excel, PowerPoint, PDF ve TXT dosyalarının yanı sıra EPUB, CSV ve Markdown belgelerinizi tek arayüzde açmanıza, rahatça okumanıza ve doğrudan cihazınızdan düzenlemenize olanak tanır.",
+    aboutFormatsTitle = "Tek Uygulama, Çoklu Format Desteği",
+    aboutFormats = listOf(
+        "Word Belgeleri (DOC, DOCX): Raporları, dilekçeleri ve notları görüntüleyin, metinleri güncelleyin ve kaydedin.",
+        "Excel Tabloları (XLS, XLSX): Veri tablolarını net biçimde inceleyin, hücre ve içerik düzenlemelerini kolayca yapın.",
+        "Sunumlar (PPT, PPTX): Slaytları akıcı şekilde gezin, ders ve toplantı sunumlarınızı dilediğiniz yerde kontrol edin.",
+        "PDF Dosyaları (PDF): Yüksek okunabilirlik, yakınlaştırma, hızlı sayfa geçişleri ve çizim/not işaretleme ile inceleyin.",
+        "Düz Metin (TXT): Notlarınızı, listelerinizi ve kod/metin dosyalarınızı anında açın ve düzenleyin.",
+        "EPUB, CSV ve Markdown (.md): E-kitapları okuyun, tabloları düzenleyin ve Markdown notlarınızı canlı önizleyin."
+    ),
+    aboutWhyTitle = "Neden Metna?",
+    aboutHighlights = listOf(
+        "Hızlı ve Hafif" to "Cihazınızı yormadan saniyeler içinde açılır, büyük dosyalarda dahi akıcı çalışır.",
+        "Düzenleme Odaklı Arayüz" to "Karmaşık menüler yerine yalnızca ihtiyacınız olan okuma ve düzenleme araçları ön plandadır.",
+        "Çevrimdışı Kullanım" to "İnternet bağlantısına ihtiyaç duymadan belgelerinize her an erişebilir ve çalışmaya devam edebilirsiniz.",
+        "Düzenli Dosya Erişimi" to "Cihazınızdaki belgelere tek ekrandan hızlıca ulaşın, son açtığınız dosyalara kaldığınız yerden devam edin."
+    ),
+    aboutAudience = "Öğrenciler, öğretmenler, ofis çalışanları ve günlük belgelerini tek noktadan yönetmek isteyen herkes için tasarlandı.",
+    aboutCta = "Tüm belgelerinizi hızlıca okuyun ve düzenleyin."
 )
 
 val EnglishStrings = AppStrings(
     language = AppLanguage.EN,
-    appTagline = "Offline Document Studio",
+    appTagline = "Read. Edit. Done.",
     navLibrary = "Library",
     navRecent = "Recent",
     navFolders = "Folders",
@@ -582,7 +615,29 @@ val EnglishStrings = AppStrings(
     columnLabel = { "Column $it" },
     readOnlyBadge = "Read-Only",
     localCopyHint = "Edits save to your local copy. Use Export to write back to the original location.",
-    exportingProgress = { "Exporting... $it%" }
+    exportingProgress = { "Exporting... $it%" },
+    aboutTitle = "About METNA",
+    aboutHeadline = "Every document, effortlessly edited.",
+    aboutSlogan = "Read. Edit. Done. • All your documents in one fast, clean app.",
+    aboutIntro = "Stop installing separate apps for every file type. Metna lets you open, comfortably read, and edit Word, Excel, PowerPoint, PDF, TXT, EPUB, CSV, and Markdown files right on your device.",
+    aboutFormatsTitle = "One App, Multi-Format Support",
+    aboutFormats = listOf(
+        "Word Documents (DOC, DOCX): View reports, letters, and notes; update text and save offline.",
+        "Excel Spreadsheets (XLS, XLSX): Inspect data tables clearly and edit cells and formulas with ease.",
+        "Presentations (PPT, PPTX): Navigate slides smoothly and review decks anywhere.",
+        "PDF Files (PDF): High readability, smooth zoom, quick page navigation, and ink/note markup.",
+        "Plain Text (TXT): Open and edit notes, lists, and code/text files instantly.",
+        "EPUB, CSV & Markdown (.md): Read ebooks, edit spreadsheets, and live-preview Markdown notes."
+    ),
+    aboutWhyTitle = "Why Metna?",
+    aboutHighlights = listOf(
+        "Fast & Lightweight" to "Launches in seconds without weighing down your device, smooth even on large files.",
+        "Edit-Focused Interface" to "No cluttered menus — only the reading and editing tools you actually need.",
+        "Offline Ready" to "Access and keep working on your documents anytime without an internet connection.",
+        "Organized Access" to "Reach all your files from one screen and pick up right where you left off."
+    ),
+    aboutAudience = "Designed for students, teachers, office teams, and anyone who wants to manage everyday documents in one place.",
+    aboutCta = "Read and edit all your documents quickly."
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

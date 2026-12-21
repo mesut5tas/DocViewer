@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "FolioDesk"
+rootProject.name = "METNA"
 
 include(":app")

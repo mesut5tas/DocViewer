@@ -76,7 +76,7 @@ class DocumentRepository(
         val cleanTitle = rawTitle.trim().ifBlank {
             if (isTurkish) "Yeni ${format.displayNameTr}" else "New ${format.displayNameEn}"
         }
-        val safeBase = cleanTitle.replace(Regex("[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_ -]"), "_").take(50).ifBlank { "document" }
+        val safeBase = cleanTitle.replace(Regex("[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_ -]"), "_").take(50).ifBlank { "METNA_Document" }
         val fileName = "$safeBase.${format.extension}"
         val file = File(documentsDir, "doc_${UUID.randomUUID()}.${format.extension}")
 
@@ -130,16 +130,16 @@ class DocumentRepository(
                 outputFile = file,
                 title = cleanTitle,
                 bodyText = if (isTurkish) {
-                    "Bu PDF belgesi FolioDesk ile çevrimdışı oluşturuldu. Kalem, fosforlu kalem, kutu ve yapışkan not araçlarıyla işaretleyebilirsiniz."
+                    "Bu PDF belgesi Metna ile çevrimdışı oluşturuldu. Kalem, fosforlu kalem, kutu ve yapışkan not araçlarıyla işaretleyebilirsiniz."
                 } else {
-                    "This PDF document was created offline in FolioDesk. Annotate it with pen, highlighter, box, and sticky note tools."
+                    "This PDF document was created offline in Metna. Annotate it with pen, highlighter, box, and sticky note tools."
                 }
             )
             DocumentFormat.EPUB -> EpubEngine.write(
                 file,
                 EpubBook(
                     title = cleanTitle,
-                    author = "FolioDesk",
+                    author = "METNA",
                     language = if (isTurkish) "tr" else "en",
                     chapters = listOf(
                         EpubChapter(
@@ -424,7 +424,8 @@ class DocumentRepository(
         return Intent(Intent.ACTION_SEND).apply {
             type = fmt.mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, doc.title)
+            putExtra(Intent.EXTRA_SUBJECT, doc.title.ifBlank { "METNA" })
+            putExtra(Intent.EXTRA_TITLE, doc.fileName.ifBlank { "METNA" })
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
@@ -434,7 +435,8 @@ class DocumentRepository(
         return Intent(Intent.ACTION_SEND).apply {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_SUBJECT, title.ifBlank { "METNA" })
+            putExtra(Intent.EXTRA_TITLE, file.name.ifBlank { "METNA" })
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
@@ -452,6 +454,7 @@ class DocumentRepository(
         return Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             type = "*/*"
             putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            putExtra(Intent.EXTRA_SUBJECT, "METNA")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }

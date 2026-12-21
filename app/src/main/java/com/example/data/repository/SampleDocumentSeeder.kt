@@ -53,7 +53,7 @@ object SampleDocumentSeeder {
                         textColorHex = "0F4C5C"
                     ),
                     DocxBlock.Paragraph(
-                        text = "Bu belge FolioDesk içinde doğrudan telefonunuzda görüntüleyip düzenleyebileceğiniz gerçek bir Word (.docx) dosyasıdır.",
+                        text = "Bu belge Metna içinde doğrudan telefonunuzda görüntüleyip düzenleyebileceğiniz gerçek bir Word (.docx) dosyasıdır.",
                         italic = false
                     ),
                     DocxBlock.Paragraph(
@@ -176,7 +176,7 @@ object SampleDocumentSeeder {
             PptxPresentation(
                 listOf(
                     PptxSlide(
-                        title = "FolioDesk ile Üretkenlik",
+                        title = "Metna ile Üretkenlik",
                         bullets = listOf(
                             "Tek uygulamada 8 belge formatı",
                             "Tamamen çevrimdışı ve gizlilik odaklı",
@@ -210,8 +210,8 @@ object SampleDocumentSeeder {
         )
         documentDao.insert(
             DocumentEntity(
-                title = "FolioDesk Tanıtım Sunumu",
-                fileName = "FolioDesk_Tanitim.pptx",
+                title = "METNA Tanıtım Sunumu",
+                fileName = "METNA_Tanitim.pptx",
                 format = DocumentFormat.PPTX.name,
                 localPath = pptxFile.absolutePath,
                 sizeBytes = pptxFile.length(),
@@ -227,7 +227,7 @@ object SampleDocumentSeeder {
             outputFile = pdfFile,
             title = "Mobil Okuma ve İşaretleme Rehberi",
             bodyText = """
-                FolioDesk PDF Okuyucu ve İşaretleme Aracı, belgelerinizi internetsiz ortamda yüksek netlikle görüntülemenizi ve doğrudan üzerinde çalışmanızı sağlar.
+                Metna PDF Okuyucu ve İşaretleme Aracı, belgelerinizi internetsiz ortamda yüksek netlikle görüntülemenizi ve doğrudan üzerinde çalışmanızı sağlar.
 
                 1. Göz Dostu Karanlık Mod
                 Gece okurken sağ üst menüden veya Ayarlar bölümünden Koyu veya AMOLED modunu seçtiğinizde PDF sayfaları akıllı renk ters çevirme filtresiyle yumuşatılır. Orijinal dosyanız değişmez.
@@ -287,7 +287,7 @@ object SampleDocumentSeeder {
                         text = """
                             İyi bir okuyucu yalnızca sayfa çevirmez; okuduklarını kendi cümleleriyle yeniden kurar. Bölüm sonlarına eklenen kısa notlar, aylar sonra kitaba döndüğünüzde düşüncelerinizi yeniden canlandırır.
 
-                            FolioDesk ile her bölüme kişisel notlar ekleyebilir, hatta doğrudan bölüm metinlerini düzenleyerek kendi çalışma sürümünüzü saklayabilirsiniz.
+                            Metna ile her bölüme kişisel notlar ekleyebilir, hatta doğrudan bölüm metinlerini düzenleyerek kendi çalışma sürümünüzü saklayabilirsiniz.
                         """.trimIndent()
                     ),
                     EpubChapter(
@@ -320,7 +320,7 @@ object SampleDocumentSeeder {
             """
                 # Haftalık Çalışma Notları
 
-                FolioDesk **Markdown** editöründe hem *canlı yazım* hem de şık önizleme modunu kullanabilirsiniz.
+                Metna **Markdown** editöründe hem *canlı yazım* hem de şık önizleme modunu kullanabilirsiniz.
 
                 ## Yapılacaklar Listesi
                 - [x] Çevrimdışı belge motorlarını kur

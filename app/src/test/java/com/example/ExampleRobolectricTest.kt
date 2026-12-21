@@ -26,9 +26,9 @@ import java.io.File
 class ExampleRobolectricTest {
 
     @Test
-    fun appNameMatchesFolioDesk() {
+    fun appNameMatchesMetna() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("FolioDesk", context.getString(R.string.app_name))
+        assertEquals("METNA", context.getString(R.string.app_name))
     }
 
     @Test

@@ -247,7 +247,7 @@ object EpubEngine {
                         "${m.groupValues[1]}${XmlUtils.escapeXml(book.title)}${m.groupValues[3]}"
                     }
                     .replace(Regex("(?is)(<dc:creator[^>]*>)(.*?)(</dc:creator>)")) { m ->
-                        "${m.groupValues[1]}${XmlUtils.escapeXml(book.author.ifBlank { "FolioDesk" })}${m.groupValues[3]}"
+                        "${m.groupValues[1]}${XmlUtils.escapeXml(book.author.ifBlank { "METNA" })}${m.groupValues[3]}"
                     }
                     .replace(Regex("(?is)(<dc:language[^>]*>)(.*?)(</dc:language>)")) { m ->
                         "${m.groupValues[1]}${XmlUtils.escapeXml(lang)}${m.groupValues[3]}"
@@ -309,7 +309,7 @@ object EpubEngine {
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="bookid">urn:uuid:${java.util.UUID.randomUUID()}</dc:identifier>
     <dc:title>${XmlUtils.escapeXml(book.title)}</dc:title>
-    <dc:creator>${XmlUtils.escapeXml(book.author.ifBlank { "FolioDesk" })}</dc:creator>
+    <dc:creator>${XmlUtils.escapeXml(book.author.ifBlank { "METNA" })}</dc:creator>
     <dc:language>${XmlUtils.escapeXml(lang)}</dc:language>
   </metadata>
   <manifest>$manifestItems</manifest>
